@@ -1,0 +1,8 @@
+torch
+transformers
+accelerate
+streamlit
+fastapi
+uvicorn
+pydantic
+pytest
