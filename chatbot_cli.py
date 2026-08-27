@@ -1,17 +1,18 @@
 """
-Nova — Robust Local AI Chatbot (CLI Interface)
-Author: Eniyavan M
+Nova AI Chatbot — Terminal Command-Line Interface
+Author: P Vijay Murugan
 
 Interactive terminal application with slash commands, session export, and RAG document search.
 """
 
 import sys
+import json
 from chatbot_core import ChatbotEngine
 
 def main():
-    print("=" * 60)
-    print(" 🚀 Nova — Robust Local AI Chatbot (CLI Mode)")
-    print(" Developed by Eniyavan M")
+    print("=" * 55)
+    print(" 🤖 Nova AI Chatbot — Terminal Studio")
+    print(" Developed by P Vijay Murugan")
     print(" Commands: /help, /reset, /save, /index <filepath>, /exit")
     print("=" * 60)
 

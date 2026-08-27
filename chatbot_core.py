@@ -1,6 +1,6 @@
 """
 Nova AI Chatbot Core Engine
-Author: Eniyavan M
+Author: P Vijay Murugan
 
 Provides unified interface for inference, context trimming, RAG enrichment,
 and session management.
@@ -171,7 +171,7 @@ class ChatbotEngine:
         if "hello" in lower or "hi" in lower:
             return "Hello! I am Nova, your local AI assistant. How can I help you today?"
         elif "who are you" in lower or "what are you" in lower:
-            return "I am Nova, a robust AI assistant engineered by Eniyavan M using Python, Transformers, and PyTorch."
+            return "I am Nova, a robust AI assistant engineered by P Vijay Murugan using Python, Transformers, and PyTorch."
         elif "help" in lower:
             return "I can answer questions, summarize text, search uploaded documents, and help with code!"
         else:

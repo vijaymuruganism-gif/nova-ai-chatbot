@@ -1,6 +1,6 @@
 """
 Nova AI Chatbot — FastAPI REST Backend
-Author: Eniyavan M
+Author: P Vijay Murugan
 
 Provides REST endpoints for integrating Nova with web apps, mobile apps (Flutter), or external services.
 """

@@ -14,4 +14,4 @@ Nova AI is a robust, privacy-first conversational assistant and local inference 
 Nova uses a sliding-window memory algorithm. It preserves the primary system prompt and keeps the latest N conversational turns, ensuring responses never blow up the model's context window.
 
 ### Who developed Nova AI?
-Nova AI was engineered by Eniyavan M as a showcase of local AI inference, prompt engineering, and full-stack software development.
+Nova AI was engineered by P Vijay Murugan (vijaymuruganisin@gmail.com) as a showcase of local AI inference, prompt engineering, and full-stack software development.

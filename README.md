@@ -94,5 +94,6 @@ docker-compose up --build
 ---
 
 ## 👨‍💻 Author
-**Eniyavan M** — Computer Science Engineer | Full-Stack & AI Specialist  
-Email: eniyavan216@gmail.com
+**P Vijay Murugan** — AI & Software Engineer | Full-Stack Specialist  
+Email: vijaymuruganisin@gmail.com
+GitHub: [vijaymuruganism-gif](https://github.com/vijaymuruganism-gif)

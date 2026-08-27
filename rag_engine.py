@@ -1,6 +1,6 @@
 """
-Nova RAG (Retrieval-Augmented Generation) Engine
-Author: Eniyavan M
+Nova AI Chatbot — RAG Retrieval-Augmented Generation Engine
+Author: P Vijay Murugan
 
 Provides local document ingestion, text chunking, and vector/similarity search
 so the AI chatbot can answer questions based on uploaded custom documents (PDF, TXT, MD).

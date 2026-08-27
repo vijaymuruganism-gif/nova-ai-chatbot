@@ -1,6 +1,6 @@
 """
 Nova AI Chatbot — Full-Featured Streamlit Web UI with RAG Document Search
-Author: Eniyavan M
+Author: P Vijay Murugan
 
 Run with:
     streamlit run app.py
