@@ -15,13 +15,16 @@ from queue import Queue
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
+# Optimize CPU multi-threading
+torch.set_num_threads(max(1, os.cpu_count() or 4))
+
 # ------------------------------------------------------------------
 # CONFIG & LOGGING
 # ------------------------------------------------------------------
-MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
+MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"  # Ultra-fast & responsive
 PORT = 7860
-MAX_NEW_TOKENS = 450
-MAX_HISTORY_TURNS = 10
+MAX_NEW_TOKENS = 300
+MAX_HISTORY_TURNS = 6
 LOG_FILE = "chatbot.log"
 SAVE_FILE = "conversation_history.json"
 

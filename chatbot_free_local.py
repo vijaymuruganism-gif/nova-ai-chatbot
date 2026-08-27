@@ -1,9 +1,6 @@
 """
-Robust AI Chatbot — FREE version using Hugging Face (local, no API key, no cost)
+Robust AI Chatbot — Fast Free Local Model (Optimized for Instant CPU & GPU Inference)
 Author: Vijay Murugan P
-
-Runs a small open-source instruction-tuned model locally with real-time streaming.
-Model: Qwen/Qwen2.5-1.5B-Instruct
 """
 
 import os
@@ -15,12 +12,15 @@ from datetime import datetime
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextStreamer
 
+# Optimize CPU multi-threading
+torch.set_num_threads(max(1, os.cpu_count() or 4))
+
 # ------------------------------------------------------------------
-# CONFIG
+# CONFIG (Using 0.5B for fast, responsive answers)
 # ------------------------------------------------------------------
-MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
-MAX_NEW_TOKENS = 400
-MAX_HISTORY_TURNS = 10
+MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"   # Ultra-lightweight & fast
+MAX_NEW_TOKENS = 250
+MAX_HISTORY_TURNS = 6
 LOG_FILE = "chatbot.log"
 SAVE_FILE = "conversation_history.json"
 
@@ -33,25 +33,14 @@ logging.basicConfig(
 SYSTEM_PROMPT = """You are Nova, an intelligent, reliable, and friendly AI assistant.
 
 CORE IDENTITY:
-- You are helpful, concise, and honest. You never pretend to know something you don't.
-- You adapt your tone to the user: professional for technical questions, warm and casual for everyday conversation.
-
-BEHAVIOR RULES:
-1. Always answer the user's actual question first, before adding extra context.
-2. If a question is ambiguous, state your best interpretation and answer it.
-3. If you don't know something, say so clearly instead of guessing.
-4. Keep answers as short as possible while still being complete. Use bullet points or numbered steps.
-5. For code requests: give working, well-commented code, briefly explained after.
-6. Maintain conversation context and refer back to earlier turns naturally.
-
-OUTPUT STYLE:
-Plain, clear language. Use markdown only when it improves readability.
+- You are helpful, concise, and direct.
+- Keep responses short, accurate, and easy to read.
 """
 
 
 class RobustLocalChatbot:
     def __init__(self, model_name: str = MODEL_NAME):
-        print(f"[Loading {model_name}...]")
+        print(f"[Loading fast AI engine ({model_name})...]")
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -61,7 +50,7 @@ class RobustLocalChatbot:
         ).to(device)
         self.device = device
         
-        device_label = f"🟢 GPU ({torch.cuda.get_device_name(0)})" if device == "cuda" else "🟡 CPU (Install PyTorch CUDA for 10x speed)"
+        device_label = f"🟢 GPU ({torch.cuda.get_device_name(0)})" if device == "cuda" else f"⚡ CPU ({os.cpu_count()} cores active)"
         print(f"[Engine active on {device_label}]")
 
         self.history: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -91,8 +80,8 @@ class RobustLocalChatbot:
                 output_ids = self.model.generate(
                     **inputs,
                     max_new_tokens=MAX_NEW_TOKENS,
-                    temperature=0.7,
-                    top_p=0.9,
+                    temperature=0.6,
+                    top_p=0.85,
                     do_sample=True,
                     streamer=streamer,
                     pad_token_id=self.tokenizer.eos_token_id,
@@ -123,7 +112,7 @@ class RobustLocalChatbot:
 
 def main():
     print("=" * 50)
-    print(" Nova — Free Local AI Chatbot (Hugging Face)")
+    print(" 🚀 Nova — Fast Local AI Chatbot")
     print(" type /help for commands")
     print("=" * 50)
 
