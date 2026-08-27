@@ -1,9 +1,6 @@
 """
-Nova AI Chatbot — Modern Sleek Web UI (No extra heavy frontend dependencies needed)
+Nova AI Chatbot — Modern Sleek Web UI with Real-Time Word Streaming
 Author: Vijay Murugan P
-
-Starts a local web server and opens a ChatGPT/Claude-style modern glassmorphism UI
-in your web browser connected directly to the local Qwen AI model.
 """
 
 import os
@@ -13,16 +10,17 @@ import webbrowser
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from queue import Queue
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
 # ------------------------------------------------------------------
 # CONFIG & LOGGING
 # ------------------------------------------------------------------
 MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
 PORT = 7860
-MAX_NEW_TOKENS = 512
+MAX_NEW_TOKENS = 450
 MAX_HISTORY_TURNS = 10
 LOG_FILE = "chatbot.log"
 SAVE_FILE = "conversation_history.json"
@@ -63,7 +61,9 @@ class NovaLocalEngine:
         self.model = AutoModelForCausalLM.from_pretrained(
             MODEL_NAME, torch_dtype=dtype
         ).to(self.device)
-        print(f"[Nova Web Engine loaded on {self.device.upper()}]")
+        
+        self.device_name = f"GPU ({torch.cuda.get_device_name(0)})" if self.device == "cuda" else "CPU"
+        print(f"[Nova Web Engine loaded on {self.device_name}]")
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.lock = threading.Lock()
 
@@ -75,39 +75,38 @@ class NovaLocalEngine:
             convo = convo[-max_msgs:]
         self.history = [system_msg] + convo
 
-    def chat(self, message: str, temperature: float = 0.7, top_p: float = 0.9, max_tokens: int = MAX_NEW_TOKENS) -> str:
+    def stream_chat(self, message: str, temperature: float = 0.7, top_p: float = 0.9, max_tokens: int = MAX_NEW_TOKENS):
         with self.lock:
             self.history.append({"role": "user", "content": message})
             self._trim_history()
 
-            try:
-                prompt = self.tokenizer.apply_chat_template(
-                    self.history, tokenize=False, add_generation_prompt=True
-                )
-                inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
+            prompt = self.tokenizer.apply_chat_template(
+                self.history, tokenize=False, add_generation_prompt=True
+            )
+            inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
 
-                with torch.no_grad():
-                    output_ids = self.model.generate(
-                        **inputs,
-                        max_new_tokens=int(max_tokens),
-                        temperature=float(temperature),
-                        top_p=float(top_p),
-                        do_sample=True if temperature > 0 else False,
-                        pad_token_id=self.tokenizer.eos_token_id,
-                    )
+            streamer = TextIteratorStreamer(self.tokenizer, skip_prompt=True, skip_special_tokens=True)
+            generation_kwargs = dict(
+                **inputs,
+                streamer=streamer,
+                max_new_tokens=int(max_tokens),
+                temperature=float(temperature),
+                top_p=float(top_p),
+                do_sample=True if temperature > 0 else False,
+                pad_token_id=self.tokenizer.eos_token_id,
+            )
 
-                reply = self.tokenizer.decode(
-                    output_ids[0][inputs["input_ids"].shape[1]:],
-                    skip_special_tokens=True
-                ).strip()
+            thread = threading.Thread(target=self.model.generate, kwargs=generation_kwargs)
+            thread.start()
 
-            except Exception as e:
-                logging.error(f"Inference error: {e}")
-                reply = f"⚠️ [Error during generation]: {e}"
+            full_reply = []
+            for new_text in streamer:
+                full_reply.append(new_text)
+                yield new_text
 
-            self.history.append({"role": "assistant", "content": reply})
-            logging.info(f"User: {message[:80]} | Nova: {reply[:80]}")
-            return reply
+            reply_text = "".join(full_reply).strip()
+            self.history.append({"role": "assistant", "content": reply_text})
+            logging.info(f"User: {message[:80]} | Nova: {reply_text[:80]}")
 
     def reset(self):
         with self.lock:
@@ -118,7 +117,6 @@ class NovaLocalEngine:
             return [m for m in self.history if m["role"] != "system"]
 
 
-# Global engine instance
 engine = None
 
 # ------------------------------------------------------------------
@@ -163,7 +161,6 @@ HTML_PAGE = """<!DOCTYPE html>
       display: flex;
       overflow: hidden;
     }
-    /* Sidebar */
     .sidebar {
       width: 320px;
       background: var(--sidebar-bg);
@@ -288,7 +285,6 @@ HTML_PAGE = """<!DOCTYPE html>
       line-height: 1.5;
     }
 
-    /* Main Chat Section */
     .main-area {
       flex: 1;
       display: flex;
@@ -369,7 +365,6 @@ HTML_PAGE = """<!DOCTYPE html>
       transform: translateY(-1px);
     }
 
-    /* Message Bubbles */
     .message-row {
       display: flex;
       gap: 14px;
@@ -441,39 +436,7 @@ HTML_PAGE = """<!DOCTYPE html>
       background: transparent;
       padding: 0;
     }
-    .bubble p {
-      margin-bottom: 8px;
-    }
-    .bubble p:last-child {
-      margin-bottom: 0;
-    }
-    .bubble ul, .bubble ol {
-      margin-left: 20px;
-      margin-bottom: 8px;
-    }
 
-    /* Typing Indicator */
-    .typing-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 10px 16px;
-    }
-    .typing-indicator span {
-      width: 7px;
-      height: 7px;
-      background: var(--accent-cyan);
-      border-radius: 50%;
-      animation: bounce 1.4s infinite ease-in-out both;
-    }
-    .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
-    .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
-    @keyframes bounce {
-      0%, 80%, 100% { transform: scale(0); }
-      40% { transform: scale(1.0); }
-    }
-
-    /* Input Bar */
     .input-wrapper {
       padding: 20px 32px 24px;
       background: rgba(11, 15, 25, 0.85);
@@ -541,7 +504,6 @@ HTML_PAGE = """<!DOCTYPE html>
 </head>
 <body>
 
-  <!-- Sidebar -->
   <aside class="sidebar">
     <div class="brand">
       <div class="logo-badge">✨</div>
@@ -553,7 +515,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
     <div class="badge-status">
       <div class="status-dot"></div>
-      <span id="deviceText">Model Active (Local)</span>
+      <span id="deviceText">Real-Time Streaming Active</span>
     </div>
 
     <div class="settings-panel">
@@ -578,9 +540,9 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="control-group">
         <div class="control-label">
           <span>Max Output Tokens</span>
-          <b id="tokensVal">400</b>
+          <b id="tokensVal">350</b>
         </div>
-        <input type="range" id="tokensSlider" min="100" max="1000" step="50" value="400" oninput="document.getElementById('tokensVal').innerText=this.value">
+        <input type="range" id="tokensSlider" min="100" max="800" step="50" value="350" oninput="document.getElementById('tokensVal').innerText=this.value">
       </div>
     </div>
 
@@ -593,16 +555,15 @@ HTML_PAGE = """<!DOCTYPE html>
 
     <div class="sidebar-footer">
       Powered by <b>Qwen2.5-1.5B</b><br>
-      100% Local • Zero External APIs
+      Live Streaming • 100% Local
     </div>
   </aside>
 
-  <!-- Main Chat Section -->
   <main class="main-area">
     <header class="chat-header">
       <div class="chat-header-info">
         <h2>Nova Conversational Assistant</h2>
-        <p>Engineered System Prompt • Sliding-Window Memory • Real-Time Local Inference</p>
+        <p>Real-Time Word Streaming • Sliding-Window Memory</p>
       </div>
     </header>
 
@@ -610,28 +571,27 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="welcome-card" id="welcomeCard">
         <div class="icon">🤖</div>
         <h3>Welcome to Nova Studio</h3>
-        <p>Nova is running locally on your hardware. Experience fast, intelligent, and private AI conversations with zero token fees.</p>
+        <p>Ask anything and watch Nova respond with real-time streaming.</p>
         <div class="prompt-suggestions">
-          <div class="prompt-chip" onclick="quickSend('Explain how backpropagation works in neural networks in simple terms.')">
-            🧠 Explain backpropagation simply
+          <div class="prompt-chip" onclick="quickSend('Explain how artificial intelligence works in 3 simple sentences.')">
+            🧠 Explain AI simply
           </div>
-          <div class="prompt-chip" onclick="quickSend('Write a Python function to find all anagrams in an array of strings.')">
-            🐍 Write a Python anagram solver
+          <div class="prompt-chip" onclick="quickSend('Write a Python function to check if a string is a palindrome.')">
+            🐍 Python palindrome function
           </div>
-          <div class="prompt-chip" onclick="quickSend('Give me 5 best practices for designing scalable REST APIs.')">
-            🚀 5 REST API best practices
+          <div class="prompt-chip" onclick="quickSend('Give me 3 practical productivity tips for developers.')">
+            🚀 3 Developer productivity tips
           </div>
-          <div class="prompt-chip" onclick="quickSend('Draft a clean professional resignation letter with 2 weeks notice.')">
-            📝 Draft a professional email
+          <div class="prompt-chip" onclick="quickSend('Tell me an interesting science fact.')">
+            ✨ Interesting science fact
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Input Bar -->
     <div class="input-wrapper">
       <div class="input-box">
-        <textarea id="userInput" rows="1" placeholder="Type your message here... (Shift + Enter for new line)" onkeydown="handleKey(event)"></textarea>
+        <textarea id="userInput" rows="1" placeholder="Type your message here... (Press Enter to send)" onkeydown="handleKey(event)"></textarea>
         <button class="send-btn" id="sendBtn" onclick="sendMessage()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <line x1="22" y1="2" x2="11" y2="13"></line>
@@ -641,7 +601,7 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
       <div class="input-hints">
         <span>Press <b>Enter</b> to send, <b>Shift + Enter</b> for new line</span>
-        <span>Local Privacy Mode: Active</span>
+        <span>Streaming Mode: Instant</span>
       </div>
     </div>
   </main>
@@ -682,50 +642,45 @@ HTML_PAGE = """<!DOCTYPE html>
       sendMessage();
     }
 
-    function appendMessage(role, text) {
+    function createAssistantBubble() {
       if (welcomeCard) welcomeCard.style.display = 'none';
 
       const row = document.createElement('div');
-      row.className = `message-row ${role}`;
-
-      const avatar = document.createElement('div');
-      avatar.className = `avatar ${role === 'user' ? 'user-avatar' : 'bot-avatar'}`;
-      avatar.innerText = role === 'user' ? '👤' : '✨';
-
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble';
-      bubble.innerHTML = marked.parse(text);
-
-      row.appendChild(avatar);
-      row.appendChild(bubble);
-      chatContainer.appendChild(row);
-
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-      return bubble;
-    }
-
-    function showTypingIndicator() {
-      const row = document.createElement('div');
       row.className = 'message-row assistant';
-      row.id = 'typingIndicatorRow';
 
       const avatar = document.createElement('div');
       avatar.className = 'avatar bot-avatar';
       avatar.innerText = '✨';
 
       const bubble = document.createElement('div');
-      bubble.className = 'bubble typing-indicator';
-      bubble.innerHTML = '<span></span><span></span><span></span>';
+      bubble.className = 'bubble';
+      bubble.innerText = '...';
 
       row.appendChild(avatar);
       row.appendChild(bubble);
       chatContainer.appendChild(row);
       chatContainer.scrollTop = chatContainer.scrollHeight;
+      return bubble;
     }
 
-    function removeTypingIndicator() {
-      const el = document.getElementById('typingIndicatorRow');
-      if (el) el.remove();
+    function appendUserMessage(text) {
+      if (welcomeCard) welcomeCard.style.display = 'none';
+
+      const row = document.createElement('div');
+      row.className = 'message-row user';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar user-avatar';
+      avatar.innerText = '👤';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.innerText = text;
+
+      row.appendChild(avatar);
+      row.appendChild(bubble);
+      chatContainer.appendChild(row);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
     }
 
     async function sendMessage() {
@@ -737,25 +692,36 @@ HTML_PAGE = """<!DOCTYPE html>
       autoResize();
       sendBtn.disabled = true;
 
-      appendMessage('user', message);
-      showTypingIndicator();
+      appendUserMessage(message);
+      const assistantBubble = createAssistantBubble();
 
       const temperature = parseFloat(document.getElementById('tempSlider').value);
       const top_p = parseFloat(document.getElementById('topPSlider').value);
       const max_tokens = parseInt(document.getElementById('tokensSlider').value);
 
+      let accumulated = "";
+
       try {
-        const res = await fetch('/api/chat', {
+        const response = await fetch('/api/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message, temperature, top_p, max_tokens })
         });
-        const data = await res.json();
-        removeTypingIndicator();
-        appendMessage('assistant', data.reply);
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value, { stream: true });
+          accumulated += chunk;
+          assistantBubble.innerHTML = marked.parse(accumulated);
+          chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
       } catch (err) {
-        removeTypingIndicator();
-        appendMessage('assistant', '⚠️ Connection error with local backend.');
+        assistantBubble.innerHTML = '⚠️ Error during stream generation.';
       } finally {
         isGenerating = false;
         sendBtn.disabled = false;
@@ -791,11 +757,10 @@ HTML_PAGE = """<!DOCTYPE html>
 """
 
 # ------------------------------------------------------------------
-# HTTP REQUEST HANDLER
+# HTTP REQUEST HANDLER WITH STREAMING
 # ------------------------------------------------------------------
 class NovaRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
-        # Suppress noisy standard HTTP access logs in console
         pass
 
     def do_GET(self):
@@ -825,21 +790,30 @@ class NovaRequestHandler(BaseHTTPRequestHandler):
         except Exception:
             payload = {}
 
-        if parsed.path == "/api/chat":
+        if parsed.path == "/api/stream":
             user_msg = payload.get("message", "").strip()
             temp = float(payload.get("temperature", 0.7))
             top_p = float(payload.get("top_p", 0.9))
             max_tokens = int(payload.get("max_tokens", MAX_NEW_TOKENS))
 
-            if user_msg:
-                reply = engine.chat(user_msg, temperature=temp, top_p=top_p, max_tokens=max_tokens)
-            else:
-                reply = "Please enter a message."
-
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            self.wfile.write(json.dumps({"reply": reply}).encode("utf-8"))
+
+            if user_msg:
+                try:
+                    for token in engine.stream_chat(user_msg, temperature=temp, top_p=top_p, max_tokens=max_tokens):
+                        chunk = token.encode("utf-8")
+                        self.wfile.write(b"%X\r\n%s\r\n" % (len(chunk), chunk))
+                        self.wfile.flush()
+                except Exception as e:
+                    err_msg = f"[Error]: {e}".encode("utf-8")
+                    self.wfile.write(b"%X\r\n%s\r\n" % (len(err_msg), err_msg))
+                    self.wfile.flush()
+
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
 
         elif parsed.path == "/api/reset":
             engine.reset()
@@ -863,7 +837,6 @@ def start_server():
     print(" Opening your browser automatically...")
     print("=" * 60)
     
-    # Auto-open browser
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
 
     try:
