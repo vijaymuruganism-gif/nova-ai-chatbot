@@ -58,21 +58,21 @@ pip install -r requirements.txt
 .\run.ps1
 ```
 
-#### 🌐 Option B: Streamlit Web UI
+#### 🌐 Option B: Modern Web UI Studio (Live Streaming & Dark Mode)
 ```bash
-streamlit run app.py
+python web_ui.py
 ```
-Access at: `http://localhost:8501`
+Access in browser at: `http://127.0.0.1:7860`
 
 #### ⚡ Option C: FastAPI REST API (Swagger UI)
 ```bash
-uvicorn api:app --reload --port 8000
+python api.py
 ```
-Access API documentation at: `http://localhost:8000/docs`
+Access interactive API documentation at: `http://localhost:8000/docs`
 
 #### 💻 Option D: Terminal CLI Mode
 ```bash
-python chatbot_cli.py
+python chatbot_free_local.py
 ```
 
 #### 🧪 Option E: Run Automated Tests
